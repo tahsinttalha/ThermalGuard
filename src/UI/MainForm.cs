@@ -673,6 +673,14 @@ namespace ThermalGuard.UI
                 btnLog.Location = new Point(x, 0);
                 btnLog.Click += delegate { OpenLogFile(); };
                 _pageActions.Controls.Add(btnLog);
+                x += btnLog.Width + gap;
+
+                SwissButton btnFeedback = new SwissButton("Feedback", _scale);
+                btnFeedback.IsPrimary = true;
+                btnFeedback.Size = new Size(S(90), bh);
+                btnFeedback.Location = new Point(x, 0);
+                btnFeedback.Click += delegate { OpenFeedbackDialog(); };
+                _pageActions.Controls.Add(btnFeedback);
             }
         }
 
@@ -1374,6 +1382,13 @@ namespace ThermalGuard.UI
             };
             rightCard.Controls.Add(btnClearLog);
 
+            SwissButton btnSendFeedback = new SwissButton("Send Feedback", _scale);
+            btnSendFeedback.IsPrimary = true;
+            btnSendFeedback.Size = new Size(S(116), S(28));
+            btnSendFeedback.Location = new Point(pad + S(218), ry);
+            btnSendFeedback.Click += delegate { OpenFeedbackDialog(); };
+            rightCard.Controls.Add(btnSendFeedback);
+
             return page;
         }
 
@@ -1722,6 +1737,7 @@ namespace ThermalGuard.UI
             menu.Items.Add("Bearing Saver Mode", null, delegate { OnActivateBearingSaver(); });
             menu.Items.Add("Restore Stock Defaults", null, delegate { OnRestoreStock(); });
             menu.Items.Add("Snooze Alerts (15m)", null, delegate { SnoozeForMinutes(15); });
+            menu.Items.Add("Send Feedback...", null, delegate { RestoreFromTray(); OpenFeedbackDialog(); });
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit ThermalGuard", null, delegate { ExitApplication(); });
 
@@ -2504,6 +2520,23 @@ namespace ThermalGuard.UI
             _config.StartMinimizedToTray = _chkStartMinimized.Checked;
             _config.Save();
             SetStatusLog("Protection preferences saved.");
+        }
+
+        private void OpenFeedbackDialog()
+        {
+            string gpuInfo = (_nvml != null && _nvml.IsAvailable) ? _nvml.GpuName : "N/A";
+            string temps = "";
+            if (_lastSnapshot != null)
+            {
+                double gpuT = (_lastSnapshot.Gpu != null && _lastSnapshot.Gpu.Available) ? _lastSnapshot.Gpu.TemperatureC : 0;
+                temps = string.Format(" | CPU {0:0.0}C / GPU {1:0}C", _lastSnapshot.CpuTempC, gpuT);
+            }
+            string sysInfo = string.Format("Model: {0} ({1}) | GPU: {2} | Admin: {3}{4}",
+                _fanController.SystemModel, _fanController.BoardProduct, gpuInfo, _isAdmin, temps);
+            using (FeedbackForm ff = new FeedbackForm(sysInfo))
+            {
+                ff.ShowDialog(this);
+            }
         }
 
         private void OpenLogFile()
