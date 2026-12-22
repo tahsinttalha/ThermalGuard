@@ -1,0 +1,11 @@
+# Local logs & runtime config
+logs/
+*.log
+thermalguard.cfg
+
+# Build / scratch outputs (keep ThermalGuard.exe if distributing releases, or rebuild with build.ps1)
+*.pdb
+*.user
+*.tmp
+bin/
+obj/
