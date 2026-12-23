@@ -83,7 +83,7 @@ namespace ThermalGuard.Hardware
     /// probes Victus S (0x2D/0x2E/0x2F) and legacy (0x11) opcodes, and only keeps alive
     /// manual fan overrides when BIOS actually accepts them (rc == 0).
     /// </summary>
-    public class HpBiosFanController : IDisposable
+    public class HpBiosFanController : IFanBackend
     {
         private const uint CMD_OMEN = 0x20008;
         private const uint TYPE_GET_FAN_COUNT = 0x10;
@@ -141,6 +141,11 @@ namespace ThermalGuard.Hardware
         private int _pendingTargetLvl2;
         private DateTime _pendingVerifySinceUtc = DateTime.MinValue;
         private string _manualVerifyNote = "";
+
+        public LaptopVendor Vendor { get { return LaptopVendor.HP; } }
+        public string VendorDisplayName { get { return "HP"; } }
+        public string BackendName { get { return "HP BIOS WMI"; } }
+        public bool IsDirectFanControlSupported { get { return _wmiAvailable; } }
 
         public bool IsWmiAvailable { get { return _wmiAvailable; } }
         public bool IsAccessDenied { get { return _wmiAccessDenied; } }

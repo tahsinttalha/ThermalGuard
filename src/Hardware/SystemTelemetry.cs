@@ -88,7 +88,7 @@ namespace ThermalGuard.Hardware
     public class SystemTelemetry : IDisposable
     {
         private readonly NvmlInterop _nvml;
-        private readonly HpBiosFanController _fanController;
+        private readonly IFanBackend _fanController;
 
         private PerformanceCounter _cpuUtilityCounter;
         private PerformanceCounter _cpuFreqCounter;
@@ -125,10 +125,10 @@ namespace ThermalGuard.Hardware
         public string CpuName { get { return _cpuName; } }
         public int CpuBaseClockMhz { get { return _cpuBaseClockMhz; } }
         public NvmlInterop Nvml { get { return _nvml; } }
-        public HpBiosFanController FanController { get { return _fanController; } }
+        public IFanBackend FanController { get { return _fanController; } }
         public FanHealthTracker FanHealth { get { return _fanHealth; } }
 
-        public SystemTelemetry(NvmlInterop nvml, HpBiosFanController fanController)
+        public SystemTelemetry(NvmlInterop nvml, IFanBackend fanController)
         {
             _nvml = nvml;
             _fanController = fanController;

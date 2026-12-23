@@ -63,7 +63,7 @@ namespace ThermalGuard.Hardware
         private static extern IntPtr LocalFree(IntPtr hMem);
 
         private readonly NvmlInterop _nvml;
-        private readonly HpBiosFanController _fanController;
+        private readonly IFanBackend _fanController;
 
         private bool _stockCaptured;
         private uint _stockBoostAc = 2;
@@ -78,7 +78,7 @@ namespace ThermalGuard.Hardware
         public int CurrentGpuClockCapMhz { get; private set; }
         public bool EmergencyProtectionEngaged { get; private set; }
 
-        public PowerSafetyController(NvmlInterop nvml, HpBiosFanController fanController)
+        public PowerSafetyController(NvmlInterop nvml, IFanBackend fanController)
         {
             _nvml = nvml;
             _fanController = fanController;

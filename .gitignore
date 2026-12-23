@@ -9,3 +9,4 @@ thermalguard.cfg
 *.tmp
 bin/
 obj/
+dist/

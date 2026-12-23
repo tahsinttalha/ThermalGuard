@@ -42,12 +42,14 @@ namespace ThermalGuard
             if (runProbeFan)
             {
                 if (!Console.IsOutputRedirected) AttachConsole(ATTACH_PARENT_PROCESS);
-                using (ThermalGuard.Hardware.HpBiosFanController fc = new ThermalGuard.Hardware.HpBiosFanController())
+                using (ThermalGuard.Hardware.IFanBackend fc = ThermalGuard.Hardware.FanBackendFactory.Create())
                 {
+                    Console.WriteLine("Version: " + AppVersion.Tag);
+                    Console.WriteLine("Vendor: " + fc.VendorDisplayName + " (" + fc.BackendName + ")");
                     Console.WriteLine("Model: " + fc.SystemModel);
                     Console.WriteLine("Board: " + fc.BoardProduct);
                     Console.WriteLine("Admin: " + MainForm.IsAdministrator());
-                    Console.WriteLine("WMI Available: " + fc.IsWmiAvailable);
+                    Console.WriteLine("Direct Fan Control: " + fc.IsDirectFanControlSupported);
                     Console.WriteLine("Probe: " + fc.RunDiagnosticProbe());
                 }
                 Console.Out.Flush();

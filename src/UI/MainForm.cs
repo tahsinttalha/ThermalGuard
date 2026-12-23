@@ -23,7 +23,7 @@ namespace ThermalGuard.UI
     {
         private readonly AppConfig _config;
         private readonly NvmlInterop _nvml;
-        private readonly HpBiosFanController _fanController;
+        private readonly IFanBackend _fanController;
         private readonly SystemTelemetry _telemetry;
         private readonly PowerSafetyController _powerSafety;
         private readonly ProcessCulpritAnalyzer _culprits;
@@ -134,7 +134,7 @@ namespace ThermalGuard.UI
             _isAdmin = IsAdministrator();
             _config = AppConfig.Load();
             _nvml = new NvmlInterop();
-            _fanController = new HpBiosFanController();
+            _fanController = FanBackendFactory.Create();
             _telemetry = new SystemTelemetry(_nvml, _fanController);
             _powerSafety = new PowerSafetyController(_nvml, _fanController);
             _culprits = new ProcessCulpritAnalyzer();
@@ -823,7 +823,7 @@ namespace ThermalGuard.UI
             Panel leftCard = CreateWhiteCard();
             leftCard.Margin = new Padding(0, 0, S(12), 0);
             leftCard.Size = new Size(S(548), S(540));
-            AddCardHeader(leftCard, "Fan Control", "HP BIOS WMI · " + _fanController.BoardProduct);
+            AddCardHeader(leftCard, "Fan Control", _fanController.BackendName + " · " + _fanController.BoardProduct);
             grid.Controls.Add(leftCard, 0, 0);
 
             int pad = S(28);
@@ -1388,6 +1388,35 @@ namespace ThermalGuard.UI
             btnSendFeedback.Location = new Point(pad + S(218), ry);
             btnSendFeedback.Click += delegate { OpenFeedbackDialog(); };
             rightCard.Controls.Add(btnSendFeedback);
+            ry += S(40);
+
+            AddDivider(rightCard, pad, ry);
+            ry += S(14);
+
+            rightCard.Controls.Add(MakeMicroLabel("VERSION & UPDATES · " + AppVersion.Tag.ToUpperInvariant(), pad, ry));
+            ry += S(22);
+
+            SwissButton btnCheckUpdate = new SwissButton("Check Updates", _scale);
+            btnCheckUpdate.Size = new Size(S(118), S(28));
+            btnCheckUpdate.Location = new Point(pad, ry);
+            btnCheckUpdate.Click += delegate { OnCheckForUpdates(btnCheckUpdate); };
+            rightCard.Controls.Add(btnCheckUpdate);
+
+            SwissButton btnExportProbe = new SwissButton("Copy HW Probe", _scale);
+            btnExportProbe.Size = new Size(S(116), S(28));
+            btnExportProbe.Location = new Point(pad + S(126), ry);
+            btnExportProbe.Click += delegate { OnExportHardwareProbe(); };
+            rightCard.Controls.Add(btnExportProbe);
+
+            SwissButton btnSubmitHw = new SwissButton("Submit Board", _scale);
+            btnSubmitHw.Size = new Size(S(106), S(28));
+            btnSubmitHw.Location = new Point(pad + S(250), ry);
+            btnSubmitHw.Click += delegate
+            {
+                try { Process.Start(new ProcessStartInfo(AppVersion.HardwareIssueUrl) { UseShellExecute = true }); }
+                catch { }
+            };
+            rightCard.Controls.Add(btnSubmitHw);
 
             return page;
         }
@@ -1668,6 +1697,17 @@ namespace ThermalGuard.UI
 
         private void UpdateBiosDiagLabels()
         {
+            if (!_fanController.IsDirectFanControlSupported && _fanController.Vendor != LaptopVendor.HP)
+            {
+                _lblBiosAccess.Text = string.Format("Backend: {0} ({1}) · Heat caps & throttling shield active",
+                    _fanController.BackendName, _fanController.BoardProduct);
+                _lblBiosAccess.ForeColor = SwissTheme.GreenText;
+                _lblBiosTable.Text = "Fan Control: Read-only safety mode (submit 'Copy HW Probe' on GitHub)";
+                _lblBiosDiag.Text = _fanController.LastStatus;
+                _lblBiosDiag.ForeColor = SwissTheme.InkMuted;
+                return;
+            }
+
             if (_fanController.IsWmiAvailable)
             {
                 _lblBiosAccess.Text = string.Format("WMI Access: Connected ({0}) · Manual 0x2E: {1}",
@@ -2338,7 +2378,7 @@ namespace ThermalGuard.UI
 
         private void OnProbeBios()
         {
-            SetStatusLog("Probing HP BIOS WMI opcodes...");
+            SetStatusLog("Probing " + _fanController.BackendName + "...");
             ThreadPool.QueueUserWorkItem(delegate
             {
                 string diag = _fanController.RunDiagnosticProbe();
@@ -2348,9 +2388,84 @@ namespace ThermalGuard.UI
                     {
                         UpdateBiosDiagLabels();
                         _lblBiosDiag.Text = diag;
-                        SetStatusLog("BIOS probe: " + diag);
+                        SetStatusLog("Hardware probe complete (" + _fanController.VendorDisplayName + ").");
                     });
                 }
+            });
+        }
+
+        private void OnExportHardwareProbe()
+        {
+            SetStatusLog("Collecting hardware probe report...");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string probe = _fanController.RunDiagnosticProbe();
+                string gpuInfo = (_nvml != null && _nvml.IsAvailable) ? _nvml.GpuName : "Not detected / non-NVIDIA";
+                string full = "ThermalGuard " + AppVersion.Tag + " Hardware Probe" + Environment.NewLine +
+                              "Admin: " + _isAdmin + Environment.NewLine +
+                              "GPU: " + gpuInfo + Environment.NewLine +
+                              probe;
+                if (!IsDisposed && IsHandleCreated)
+                {
+                    BeginInvoke((Action)delegate
+                    {
+                        try
+                        {
+                            Clipboard.SetText(full);
+                            SetStatusLog("Hardware probe copied to clipboard — paste it into a GitHub hardware issue!");
+                        }
+                        catch (Exception ex)
+                        {
+                            SetStatusLog("Could not copy probe: " + ex.Message);
+                        }
+                    });
+                }
+            });
+        }
+
+        private void OnCheckForUpdates(SwissButton btn)
+        {
+            btn.Enabled = false;
+            btn.Text = "Checking...";
+            SetStatusLog("Checking GitHub releases for updates...");
+            UpdateChecker.CheckAsync(delegate(UpdateCheckResult res)
+            {
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                    {
+                        BeginInvoke((Action)delegate
+                        {
+                            btn.Enabled = true;
+                            btn.Text = "Check Updates";
+                            if (!res.Succeeded)
+                            {
+                                SetStatusLog("Update check: " + res.ErrorMessage);
+                                return;
+                            }
+                            if (res.UpdateAvailable)
+                            {
+                                DialogResult dr = MessageBox.Show(
+                                    string.Format("A new version of ThermalGuard is available!\n\nCurrent: v{0}\nLatest: v{1}\n\nOpen the GitHub release page?",
+                                        res.CurrentVersion, res.LatestVersion),
+                                    "ThermalGuard Update Available",
+                                    MessageBoxButtons.YesNo,
+                                    MessageBoxIcon.Information);
+                                if (dr == DialogResult.Yes)
+                                {
+                                    try { Process.Start(new ProcessStartInfo(res.ReleaseUrl) { UseShellExecute = true }); }
+                                    catch { }
+                                }
+                                SetStatusLog("Update available: v" + res.LatestVersion);
+                            }
+                            else
+                            {
+                                SetStatusLog("ThermalGuard v" + res.CurrentVersion + " is up to date.");
+                            }
+                        });
+                    }
+                }
+                catch { }
             });
         }
 

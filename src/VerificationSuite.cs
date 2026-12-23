@@ -407,6 +407,40 @@ namespace ThermalGuard
             Assert(cCold.B > cCold.R && cOpt.G > cOpt.R && cMod.R > cMod.B && cMod.G > cMod.B && cHot.R > cHot.G &&
                    cNeutralDark == Color.White && cNeutralLight.R < 50,
                 "CPU tray icon resolves Blue (cold), Green (optimal), Yellow (moderate), Red (throttling), White/Dark neutral");
+
+            // 15. Cross-vendor laptop classification (Acer, ASUS, Lenovo, Dell, HP, MSI, Generic)
+            Assert(SystemHardwareIdentity.ClassifyVendor("ASUSTeK COMPUTER INC.", "ROG Zephyrus G14") == LaptopVendor.Asus &&
+                   SystemHardwareIdentity.ClassifyVendor("LENOVO", "Legion 5 15ACH6H") == LaptopVendor.Lenovo &&
+                   SystemHardwareIdentity.ClassifyVendor("Dell Inc.", "XPS 15 9530") == LaptopVendor.Dell &&
+                   SystemHardwareIdentity.ClassifyVendor("Acer", "Nitro AN515-58") == LaptopVendor.Acer &&
+                   SystemHardwareIdentity.ClassifyVendor("Micro-Star International Co.", "Katana 15") == LaptopVendor.MSI &&
+                   SystemHardwareIdentity.ClassifyVendor("HP", "Victus by HP 15-fa2xxx") == LaptopVendor.HP &&
+                   SystemHardwareIdentity.ClassifyVendor("Custom OEM", "Desktop PC") == LaptopVendor.Generic,
+                "Cross-vendor classification identifies HP, ASUS, Lenovo, Dell, Acer, MSI, and Generic PCs");
+
+            // 16. Non-HP safe fallback backend refuses blind EC writes & returns diagnostic probe
+            GenericVendorFanBackend dellStub = new GenericVendorFanBackend(new SystemHardwareIdentity
+            {
+                Manufacturer = "Dell Inc.",
+                Model = "XPS 15",
+                BoardProduct = "0ABCDE",
+                Vendor = LaptopVendor.Dell
+            });
+            string fallbackMsg;
+            bool fallbackWrite = dellStub.SetMode(FanControlMode.MinimumBearingSaver, 16, out fallbackMsg);
+            bool fallbackPause = dellStub.StartTimedFanOff(false, true, 120, 45, 42, 72, 66, out fallbackMsg);
+            Assert(!fallbackWrite && !fallbackPause && !dellStub.IsDirectFanControlSupported &&
+                   GenericVendorFanBackend.GetProbeTargetsForVendor(LaptopVendor.Acer).Length >= 2 &&
+                   GenericVendorFanBackend.GetProbeTargetsForVendor(LaptopVendor.Asus).Length >= 2 &&
+                   GenericVendorFanBackend.GetProbeTargetsForVendor(LaptopVendor.Lenovo).Length >= 2,
+                "Non-HP vendor backend runs safely read-only (blocks blind EC writes) with WMI probe targets for Acer/ASUS/Lenovo/Dell");
+
+            // 17. GitHub release semver comparison for in-app update checker
+            Assert(UpdateChecker.IsNewerVersion("1.0.0", "v1.0.1") &&
+                   UpdateChecker.IsNewerVersion("1.0.0", "1.2.0") &&
+                   !UpdateChecker.IsNewerVersion("1.0.0", "v1.0.0") &&
+                   !UpdateChecker.IsNewerVersion("1.2.0", "v1.1.9"),
+                "UpdateChecker semver comparison accurately detects newer GitHub releases");
         }
 
         private static void Assert(bool condition, string description)
